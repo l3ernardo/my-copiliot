@@ -1,0 +1,15 @@
+[package]
+name = "interview-copilot"
+version = "0.1.0"
+description = "Interview Copilot desktop engineering shell"
+edition = "2021"
+
+[lib]
+name = "interview_copilot_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

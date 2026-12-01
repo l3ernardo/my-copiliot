@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tauri WASAPI Audio POC</title>
+    <style>
+      body { font: 15px system-ui, sans-serif; margin: 2rem auto; max-width: 680px; padding: 0 1rem; }
+      label { display: block; font-weight: 600; margin: 1rem 0 .35rem; }
+      select, button { font: inherit; padding: .5rem; }
+      select { width: 100%; }
+      button { margin: 1rem .5rem 1rem 0; }
+      #status { background: #f3f4f6; border-radius: .4rem; min-height: 8rem; padding: .75rem; white-space: pre-wrap; }
+      .error { color: #a11; }
+    </style>
+  </head>
+  <body>
+    <h1>WASAPI capture</h1>
+    <p>Captures microphone and system loopback simultaneously. Samples are discarded immediately; no audio is saved.</p>
+
+    <label for="microphone">Microphone</label>
+    <select id="microphone"></select>
+    <label for="loopback">System audio output</label>
+    <select id="loopback"></select>
+    <div>
+      <button id="refresh">Refresh devices</button>
+      <button id="start">Start both streams</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+    <h2>Capture status</h2>
+    <pre id="status" role="status" aria-live="polite">Loading devices…</pre>
+
+    <script>
+      const { invoke } = window.__TAURI__.core;
+      const { listen } = window.__TAURI__.event;
+      const status = document.getElementById("status");
+      const startButton = document.getElementById("start");
+      const stopButton = document.getElementById("stop");
+      const sourceStates = new Map();
+      const sourceLines = new Map();
+      const terminalStates = new Set(["stopped", "error"]);
+
+      function log(message, isError = false) {
+        const line = document.createElement("div");
+        line.textContent = message;
+        if (isError) line.className = "error";
+        status.append(line);
+        status.scrollTop = status.scrollHeight;
+      }
+
+      function showStatus(item) {
+        sourceStates.set(item.source, item.state);
+        let line = sourceLines.get(item.source);
+        if (!line) {
+          line = document.createElement("div");
+          status.append(line);
+          sourceLines.set(item.source, line);
+        }
+        line.textContent = `${item.source}: ${item.state}${item.frames == null ? "" : ` (${item.frames} frames)`}${item.message ? ` — ${item.message}` : ""}`;
+        line.className = item.state === "error" ? "error" : "";
+        if (["microphone", "loopback"].every(source => terminalStates.has(sourceStates.get(source)))) {
+          startButton.disabled = false;
+          stopButton.disabled = true;
+        }
+      }
+
+      const listenerReady = listen("capture-status", event => showStatus(event.payload))
+        .catch(error => {
+          log(`Status event subscription failed: ${error}`, true);
+        });
+
+      async function refreshCaptureStatus() {
+        if (!startButton.disabled) return;
+        try {
+          const entries = await invoke("get_capture_status");
+          entries.forEach(showStatus);
+        } catch (error) {
+          log(`Could not read capture status: ${error}`, true);
+        }
+      }
+
+      async function loadDevices() {
+        status.textContent = "";
+        sourceLines.clear();
+        try {
+          const devices = await invoke("list_audio_devices");
+          for (const [kind, select] of [
+            ["microphone", document.getElementById("microphone")],
+            ["loopback", document.getElementById("loopback")]
+          ]) {
+            select.replaceChildren();
+            for (const device of devices.filter(item => item.kind === kind)) {
+              const option = document.createElement("option");
+              option.value = device.id;
+              option.textContent = device.name;
+              select.append(option);
+            }
+            if (select.options.length === 0) log(`No ${kind} devices found.`, true);
+          }
+          log(`Found ${devices.length} capture-capable endpoints.`);
+        } catch (error) {
+          log(`Device enumeration failed: ${error}`, true);
+        }
+      }
+
+      document.getElementById("refresh").addEventListener("click", loadDevices);
+      startButton.addEventListener("click", async () => {
+        status.textContent = "";
+        sourceStates.clear();
+        sourceLines.clear();
+        try {
+          await listenerReady;
+          await invoke("start_capture", {
+            microphoneId: document.getElementById("microphone").value,
+            loopbackId: document.getElementById("loopback").value
+          });
+          startButton.disabled = true;
+          stopButton.disabled = false;
+          log("Capture requested.");
+          await refreshCaptureStatus();
+        } catch (error) {
+          log(`Could not start capture: ${error}`, true);
+        }
+      });
+      stopButton.addEventListener("click", async () => {
+        try {
+          await invoke("stop_capture");
+          startButton.disabled = false;
+          stopButton.disabled = true;
+          log("Capture stopped.");
+        } catch (error) {
+          log(`Could not stop capture cleanly: ${error}`, true);
+        }
+      });
+
+      loadDevices();
+      setInterval(refreshCaptureStatus, 500);
+    </script>
+  </body>
+</html>
