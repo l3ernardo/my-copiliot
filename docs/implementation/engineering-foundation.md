@@ -1,7 +1,9 @@
 # Engineering Foundation Report
 
-**Status:** Implemented for human review; no commit or issue closure  
-**Date:** 2026-12-01  
+**Status:** Implemented and pushed for human review; no issue closure
+
+**Date:** 2026-12-01
+
 **Scope:** Minimal development foundation only
 
 ## Outcome
@@ -17,7 +19,7 @@ All technology ADRs, including new ADRs 0004 and 0005, remain **Proposed**. The 
 - `AGENTS.md`: repository context, scope boundaries, required approval workflow, implementation conventions, and evidence expectations.
 - `README.md`: preserved existing content and appended links to setup, architecture, and this report.
 - `package.json` / `package-lock.json`: exact npm dependency tree and frontend quality scripts.
-- `.nvmrc`, `src-tauri/rust-toolchain.toml`, `.editorconfig`, `.prettierrc.json`, `.prettierignore`, `.gitignore`: toolchain, formatting, and generated-file conventions.
+- `.nvmrc`, `src-tauri/rust-toolchain.toml`, `.editorconfig`, `.gitattributes`, `.prettierrc.json`, `.prettierignore`, `.gitignore`: toolchain, line-ending, formatting, and generated-file conventions.
 - `src/`: minimal React shell and one rendering test.
 - `src-tauri/`: minimal Tauri host, disabled-by-default provider-selection value types with an independence test, and shell-only icons. No audio POC code was copied.
 - `.github/workflows/ci.yml`: Windows frontend/Rust quality gates and no-bundle native build.
@@ -68,19 +70,19 @@ The workflow targets `windows-latest` because the native host is MSVC/Windows-sp
 
 **Environment:** Windows 11 Pro x64; npm `10.9.0`; MSVC Build Tools 2022. The system Node installation was `22.12.0`; validation used an isolated Node `22.13.0` executable to match `.nvmrc` and the selected ESLint toolchain. Rust `1.100.1` for `x86_64-pc-windows-msvc` was installed from the repository toolchain pin.
 
-| Check                                                      | Result                                                                                                           |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `npm ci`                                                   | Passed; installed from lockfile and reported 0 vulnerabilities.                                                  |
-| `npm run quality`                                          | Passed: TypeScript, ESLint, Prettier, 1 Vitest test, and Vite production build.                                  |
-| `cargo fmt --all -- --check`                               | Passed.                                                                                                          |
-| `cargo clippy --all-targets --all-features -- -D warnings` | Passed.                                                                                                          |
-| `cargo test --all`                                         | Passed: 1 provider-selection unit test; 0 failures.                                                              |
-| `cargo check --all-targets`                                | Passed.                                                                                                          |
-| `npm run tauri:build`                                      | Passed: Vite production assets and `src-tauri/target/release/interview-copilot.exe` compiled with `--no-bundle`. |
-| `git diff --check`                                         | Passed for the tracked README diff.                                                                              |
-| GitHub Actions workflow                                    | Not run. No commit or push was authorized, so there is no CI run to report.                                      |
+| Check                                                      | Result                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm ci`                                                   | Passed; installed from lockfile and reported 0 vulnerabilities.                                                                                                                                                                                                                                                                                            |
+| `npm run quality`                                          | Passed: TypeScript, ESLint, Prettier, 1 Vitest test, and Vite production build.                                                                                                                                                                                                                                                                            |
+| `cargo fmt --all -- --check`                               | Passed.                                                                                                                                                                                                                                                                                                                                                    |
+| `cargo clippy --all-targets --all-features -- -D warnings` | Passed.                                                                                                                                                                                                                                                                                                                                                    |
+| `cargo test --all`                                         | Passed: 1 provider-selection unit test; 0 failures.                                                                                                                                                                                                                                                                                                        |
+| `cargo check --all-targets`                                | Passed.                                                                                                                                                                                                                                                                                                                                                    |
+| `npm run tauri:build`                                      | Passed: Vite production assets and `src-tauri/target/release/interview-copilot.exe` compiled with `--no-bundle`.                                                                                                                                                                                                                                           |
+| `git diff --check`                                         | Passed for the tracked README diff.                                                                                                                                                                                                                                                                                                                        |
+| GitHub Actions workflow                                    | [Run 1](https://github.com/l3ernardo/my-copiliot/actions/runs/46723408484) failed during setup because the Rust action reference was invalid. [Run 2](https://github.com/l3ernardo/my-copiliot/actions/runs/46723684574) passed setup and `npm ci` but failed Prettier checks on Windows line endings. `.gitattributes` now pins LF; the rerun is pending. |
 
-During the initial dependency/toolchain setup, the first format check correctly failed because new files had not yet been formatted; `npm run format:write` was run and the complete frontend quality chain then passed. An initial native compile also identified Tauri's required Windows resource icon; a new shell SVG and Tauri-generated desktop icon set resolved it without copying the POC asset.
+During the initial dependency/toolchain setup, the first format check correctly failed because new files had not yet been formatted; `npm run format:write` was run and the complete frontend quality chain then passed. The first pushed CI run exposed an invalid Rust setup-action reference; the follow-up fixed that and successfully installed dependencies, then exposed Windows checkout line endings conflicting with Prettier. The new `.gitattributes` makes Git check out text files as LF; the local full quality chain passes with this change. An initial native compile also identified Tauri's required Windows resource icon; a new shell SVG and Tauri-generated desktop icon set resolved it without copying the POC asset.
 
 MSVC emitted a linker metadata warning while building the Rust test target and executable (`Creating library ... .lib and ... .exp`). The commands completed successfully; Clippy with warnings denied passed. The executable was compiled but not launched or manually exercised, and no installer/bundle was produced.
 
@@ -101,8 +103,9 @@ Additional validation limits:
 1. The Node baseline was raised from the available `22.12.0` to `22.13.0`. The initial latest TypeScript ESLint dependency tree selected a transitive package requiring `22.13.0` and an older lint-tool combination surfaced seven moderate development-dependency advisories. The final pinned dependency tree uses supported ESLint/TypeScript ESLint versions and `npm ci` reported zero vulnerabilities.
 2. A minimal SVG and generated desktop icon set were added because Tauri's Windows resource build requires `src-tauri/icons/icon.ico`, even with bundling disabled.
 3. Rust's first validation invocation auto-installed the exact `1.100.1` toolchain declared in `src-tauri/rust-toolchain.toml`; subsequent checks used that pin.
+4. `.gitattributes` was added after the GitHub Windows runner exposed a CRLF/LF mismatch that did not appear in the initial local frontend checks.
 
-No other scope expansion was made. No commit, merge, issue closure, or POC migration was performed.
+No other scope expansion was made. The foundation and CI correction are pushed to `main`; no merge, issue closure, or POC migration was performed.
 
 ## Recommended next milestone
 
